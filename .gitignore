@@ -1,8 +1,8 @@
 data/
 
 # Marimo cache and session files
-__marimo__/cache/
-__marimo__/sessions/
+*/__marimo__/cache/
+*/__marimo__/session/
 
 # Python-generated files
 __pycache__/
