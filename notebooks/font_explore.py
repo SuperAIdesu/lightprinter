@@ -10,7 +10,9 @@ def _():
     from fontTools.pens.recordingPen import RecordingPen
     from fontPens.flattenPen import FlattenPen
 
-    return FlattenPen, RecordingPen, TTFont
+    from dataclasses import dataclass
+
+    return FlattenPen, RecordingPen, TTFont, dataclass
 
 
 @app.cell
@@ -21,47 +23,68 @@ def _():
 
 
 @app.cell
-def _(TTFont):
-    font_dir = "/usr/share/fonts/adobe-source-han-sans/"
-    font_name = "SourceHanSansJP-Normal.otf"
+def _(dataclass):
+    @dataclass(frozen=True, slots=True)
+    class PrintInput:
+        font_dir: str
+        font_name: str
+        char: str
+        color: tuple[float, float, float]
 
-    font = TTFont(f"{font_dir}{font_name}")
+    @dataclass(frozen=True, slots=True)
+    class PrintSettings:
+        z: float
+        x_bound: tuple[float, float]
+        y_bound: tuple[float, float]
+        segment_len: float
+
+    return PrintInput, PrintSettings
+
+
+@app.cell
+def _(PrintInput, PrintSettings):
+    print_input = PrintInput(
+        font_dir="/usr/share/fonts/adobe-source-han-sans/",
+        font_name="SourceHanSansJP-Normal.otf",
+        char="あ",
+        color=(116 / 255, 199 / 255, 236 / 255)
+    )
+
+    print_settings = PrintSettings(
+        z=0,
+        x_bound=(-0.5, 0.5),
+        y_bound=(-0.5, 0.5),
+        segment_len=10
+    )
+    return print_input, print_settings
+
+
+@app.cell
+def _(TTFont, print_input):
+    font = TTFont(f"{print_input.font_dir}{print_input.font_name}")
     glyph_set = font.getGlyphSet()
     cmap = font.getBestCmap()
-    return cmap, font, font_name, glyph_set
-
-
-@app.cell
-def _(font):
     upm = font["head"].unitsPerEm
-    upm
+    return cmap, glyph_set, upm
 
 
 @app.cell
-def _(FlattenPen, RecordingPen, cmap, glyph_set):
+def _(FlattenPen, RecordingPen, cmap, glyph_set, print_input, print_settings):
     rec_pen = RecordingPen()
     flatten_pen = FlattenPen(
         rec_pen,
-        approximateSegmentLength=5,
+        approximateSegmentLength=print_settings.segment_len,
         segmentLines=False,
         filterDoubles=True
     )
 
-    char = "A"
-    glyph_name = cmap[ord(char)]
+    glyph_name = cmap[ord(print_input.char)]
     glyph_set[glyph_name].draw(flatten_pen)
-    return char, rec_pen
+    return (rec_pen,)
 
 
 @app.cell
-def _():
-    color = (1.0, 0.0, 0.0)
-    z = 0
-    return color, z
-
-
-@app.cell
-def _(Plot, Segment, char, color, rec_pen, z):
+def _(Plot, Segment, print_input, print_settings, rec_pen, upm):
     segments = []
     last_pt = None
 
@@ -73,6 +96,8 @@ def _(Plot, Segment, char, color, rec_pen, z):
     ):
         return min + val * (max - min) / upm
 
+    _resize = lambda pt, bounds: resize_to_grid(pt, bounds[0], bounds[1], upm)
+
     for operator, points in rec_pen.value:
         if operator == "moveTo":
             last_pt = points[0]
@@ -80,9 +105,9 @@ def _(Plot, Segment, char, color, rec_pen, z):
             assert last_pt is not None
             segments.append(
                 Segment(
-                    start=(resize_to_grid(last_pt[0]), resize_to_grid(last_pt[1]), z),
-                    end=(resize_to_grid(points[0][0]), resize_to_grid(points[0][1]), z),
-                    color=color
+                    start=(_resize(last_pt[0], print_settings.x_bound), _resize(last_pt[1], print_settings.y_bound), print_settings.z),
+                    end=(_resize(points[0][0], print_settings.x_bound), _resize(points[0][1], print_settings.y_bound), print_settings.z),
+                    color=print_input.color
                 )
             )
             last_pt = points[0]
@@ -90,7 +115,7 @@ def _(Plot, Segment, char, color, rec_pen, z):
             last_pt = None
 
     plot = Plot(
-        name=char,
+        name=print_input.char,
         segments=tuple(segments)
     )
     return (plot,)
@@ -113,8 +138,8 @@ def _(plot, render_plot):
 
 
 @app.cell
-def _(char, font_name, plot):
-    output_file = font_name.split(".")[0] + "_" + char + ".json"
+def _(plot, print_input):
+    output_file = print_input.font_name.split(".")[0] + "_" + print_input.char + ".json"
     with open("data/" + output_file, "w") as f:
         f.write(plot.to_json())
 
