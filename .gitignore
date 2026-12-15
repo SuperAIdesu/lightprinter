@@ -1,0 +1,16 @@
+data/
+
+# Marimo cache and session files
+__marimo__/cache/
+__marimo__/sessions/
+
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
